@@ -1,7 +1,5 @@
 
-# ==========================================
-# ETAPE 1 : Compilation des ressources Vite
-# ==========================================
+# Compilation des ressources frontend
 FROM node:20-bookworm-slim AS assets
 
 WORKDIR /app
@@ -13,62 +11,48 @@ COPY . .
 RUN npm run build
 
 
-# ==========================================
-# ETAPE 2 : Application Laravel avec PHP
-# ==========================================
-FROM php:8.2-apache
+# Image PHP avec FrankenPHP
+FROM dunglas/frankenphp:1-php8.2-bookworm
 
-RUN apt-get update && apt-get install -y \
-    git \
-    unzip \
-    libzip-dev \
-    libicu-dev \
-    libpng-dev \
-    libjpeg62-turbo-dev \
-    libfreetype6-dev \
-    && docker-php-ext-configure gd \
-        --with-freetype \
-        --with-jpeg \
-    && docker-php-ext-install \
-        pdo_mysql \
-        mbstring \
-        bcmath \
-        exif \
-        gd \
-        intl \
-        zip \
-        opcache \
-    && rm -rf /var/lib/apt/lists/*
+RUN cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini" \
+    && install-php-extensions pdo_mysql mbstring bcmath intl zip gd
 
-# Installer Composer
+WORKDIR /app
+
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
-WORKDIR /var/www/html
+COPY composer.json composer.lock ./
 
-# Copier Laravel
-COPY . .
-
-# Installer les dépendances PHP
 RUN composer install \
     --no-dev \
     --no-interaction \
+    --no-progress \
+    --no-scripts \
     --prefer-dist \
     --optimize-autoloader
 
-# Copier les ressources compilées
+COPY . .
+
 COPY --from=assets /app/public/build ./public/build
 
-# Configurer Apache pour Laravel
-RUN a2enmod rewrite headers \
-    && sed -ri 's!/var/www/html!/var/www/html/public!g' \
-       /etc/apache2/sites-available/000-default.conf \
-    && sed -ri 's/AllowOverride None/AllowOverride All/' \
-       /etc/apache2/apache2.conf
+RUN mkdir -p \
+    storage/framework/cache \
+    storage/framework/sessions \
+    storage/framework/views \
+    bootstrap/cache \
+    && composer dump-autoload --no-dev --classmap-authoritative \
+    && chown -R www-data:www-data storage bootstrap/cache /config/caddy /data/caddy
 
-# Permissions Laravel
-RUN chown -R www-data:www-data storage bootstrap/cache \
-    && chmod -R 775 storage bootstrap/cache
+COPY Caddyfile /etc/frankenphp/Caddyfile
 
-EXPOSE 80
+ENV PORT=80 \
+    APP_ENV=production \
+    APP_DEBUG=false \
+    LOG_CHANNEL=stderr \
+    CACHE_DRIVER=array \
+    SESSION_DRIVER=cookie \
+    QUEUE_CONNECTION=sync
 
-CMD ["apache2-foreground"]
+USER www-data
+
+CMD ["frankenphp", "run", "--config", "/etc/frankenphp/Caddyfile"]
