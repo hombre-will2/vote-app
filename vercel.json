@@ -1,20 +1,5 @@
+
 {
-  "buildCommand": "composer install --no-dev --optimize-autoloader && npm ci && npm run build",
-  "outputDirectory": "public",
-  "devCommand": "php artisan serve",
-  "installCommand": "composer install --no-dev --optimize-autoloader && npm ci",
-  "regions": ["iad1"],
-  "rewrites": [
-    {
-      "source": "/(.*)",
-      "destination": "/public/index.php"
-    }
-  ],
-  "env": {
-    "APP_ENV": "production",
-    "APP_DEBUG": "false",
-    "LOG_CHANNEL": "stderr",
-    "SESSION_DRIVER": "cookie",
-    "CACHE_DRIVER": "array"
-  }
+  "buildCommand": "docker build -f Dockerfile.vercel -t vote-app .",
+  "regions": ["iad1"]
 }
